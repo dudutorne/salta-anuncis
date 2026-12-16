@@ -1,0 +1,22 @@
+{
+  "versio": 1,
+  "velocitat": 16,
+  "classesAnunciPlayer": ["ad-showing", "ad-interrupting"],
+  "indicadorsAnunci": [
+    ".ytp-ad-player-overlay",
+    ".ytp-ad-player-overlay-layout",
+    ".ytp-ad-preview-container",
+    ".ytp-ad-duration-remaining",
+    ".ytp-ad-simple-ad-badge",
+    ".ytp-ad-badge"
+  ],
+  "botonsOmetre": [
+    ".ytp-skip-ad-button",
+    ".ytp-ad-skip-button",
+    ".ytp-ad-skip-button-modern",
+    "button[id^='skip-button']"
+  ],
+  "botonsTancarBanner": [
+    ".ytp-ad-overlay-close-button"
+  ]
+}
