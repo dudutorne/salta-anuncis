@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Salta anuncis (YouTube)
 // @namespace    https://github.com/dudutorne/salta-anuncis
-// @version      3.0.1
+// @version      3.0.2
 // @description  Salta els anuncis de YouTube i les promocions dins dels vídeos (SponsorBlock i capítols).
 // @match        *://*.youtube.com/*
 // @run-at       document-idle
@@ -149,7 +149,7 @@ function avis(player, text, desfes) {
 }
 
 // ---------- 1) anuncis ----------
-const estatAnunci = new WeakMap(); // video -> { rate, muted }
+const estatAnunci = new WeakMap(); // video -> { rate, muted, src, saltat, play, clic }
 
 function gestionaAnunci(player, video) {
   const perClasse = (cfg.classesAnunciPlayer || []).some(c => player.classList.contains(c));
@@ -157,19 +157,24 @@ function gestionaAnunci(player, video) {
 
   if (hiHaAnunci) {
     const vel = Number(cfg.velocitat) || 16;
-    if (!estatAnunci.has(video)) {
-      estatAnunci.set(video, { rate: video.playbackRate === vel ? 1 : video.playbackRate, muted: video.muted });
+    let e = estatAnunci.get(video);
+    if (!e) {
+      e = { rate: video.playbackRate === vel ? 1 : video.playbackRate, muted: video.muted };
+      estatAnunci.set(video, e);
     }
+    // cada anunci nou (també quan n'hi ha dos seguits) es tracta una sola vegada
+    if (e.src !== video.currentSrc) { e.src = video.currentSrc; e.saltat = false; e.play = false; }
     if (!video.muted) video.muted = true;
     if (video.playbackRate !== vel) { try { video.playbackRate = vel; } catch (_) { video.playbackRate = 16; } }
-    // Saltar al final de l'anunci: només si n'estem segurs (classe del reproductor)
-    if (cfg.saltaAlFinalAnunci && perClasse && isFinite(video.duration) && video.duration > 0 && video.duration <= 180 &&
-        video.currentTime < video.duration - 0.3) {
+    // saltar al final de l'anunci: UNA sola vegada per anunci, i només si n'estem segurs
+    if (cfg.saltaAlFinalAnunci && perClasse && !e.saltat && video.readyState >= 1 &&
+        isFinite(video.duration) && video.duration > 0 && video.duration <= 180 && video.currentTime < video.duration - 0.5) {
+      e.saltat = true;
       try { video.currentTime = video.duration - 0.1; } catch (_) {}
     }
-    if (video.paused) video.play().catch(() => {});
+    if (video.paused && !e.play) { e.play = true; video.play().catch(() => {}); }
     const boto = primer(cfg.botonsOmetre, player) || primer(cfg.botonsOmetre, document);
-    if (boto) clicaFort(boto);
+    if (boto && Date.now() - (e.clic || 0) > 800) { e.clic = Date.now(); clicaFort(boto); }
     return true;
   }
   const guardat = estatAnunci.get(video);
@@ -305,5 +310,15 @@ function comprova() {
 }
 
 setInterval(comprova, INTERVAL_MS);
+
+// reacció immediata quan comença o s'acaba un anunci (sense esperar el següent cop de rellotge)
+const observats = new WeakSet();
+setInterval(() => {
+  document.querySelectorAll('.html5-video-player').forEach(player => {
+    if (observats.has(player)) return;
+    observats.add(player);
+    new MutationObserver(comprova).observe(player, { attributes: true, attributeFilter: ['class'] });
+  });
+}, 1000);
 
 })();
