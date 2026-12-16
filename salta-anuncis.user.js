@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Salta anuncis (YouTube)
 // @namespace    https://github.com/dudutorne/salta-anuncis
-// @version      3.0.0
+// @version      3.0.1
 // @description  Salta els anuncis de YouTube i les promocions dins dels vídeos (SponsorBlock i capítols).
 // @match        *://*.youtube.com/*
 // @run-at       document-idle
@@ -43,7 +43,13 @@ const cfg = {
     ".ytp-ad-skip-button-container button",
     "button[id^='skip-button']",
     "button[class*='skip-ad']",
-    "button[class*='ad-skip']"
+    "button[class*='ad-skip']",
+    ".ytp-skip-ad button",
+    "[class*='skip-ad'] button",
+    ".html5-video-player button[aria-label*='Skip ad' i]",
+    ".html5-video-player button[aria-label*='Omet' i]",
+    ".html5-video-player button[aria-label*='Omitir' i]",
+    ".html5-video-player button[aria-label*='Saltar' i]"
   ],
   "botonsTancarBanner": [
     ".ytp-ad-overlay-close-button"
@@ -75,22 +81,35 @@ const cfg = {
 };
 
 // ---------- utilitats ----------
-const visible = el => !!el && el.offsetParent !== null;
+function visible(el) {
+  if (!el || !el.isConnected) return false;
+  if (typeof el.checkVisibility === 'function') {
+    return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  }
+  const st = getComputedStyle(el);
+  return el.getClientRects().length > 0 && st.visibility !== 'hidden' && st.display !== 'none' && st.opacity !== '0';
+}
 function primer(selectors, arrel = document) {
   for (const s of selectors || []) {
     try { const el = arrel.querySelector(s); if (visible(el)) return el; } catch (_) {}
   }
   return null;
 }
+// Clica de diverses maneres. Cada intent va per separat: si un falla, els altres continuen.
 function clicaFort(el) {
-  try {
-    const r = el.getBoundingClientRect();
-    const opts = { bubbles: true, cancelable: true, view: window, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
-    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
-      el.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, opts));
-    }
-    el.click();
-  } catch (_) {}
+  try { el.click(); } catch (_) {}
+  let r = null;
+  try { r = el.getBoundingClientRect(); } catch (_) {}
+  const opts = { bubbles: true, cancelable: true, composed: true, button: 0,
+                 clientX: r ? r.x + r.width / 2 : 0, clientY: r ? r.y + r.height / 2 : 0 };
+  for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+    try {
+      const Ev = t.startsWith('pointer') && typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
+      el.dispatchEvent(new Ev(t, opts));
+    } catch (_) {}
+  }
+  // si el botó té un element de dins (el text), també hi cliquem
+  try { const fill = el.querySelector('span, div'); if (fill) fill.click(); } catch (_) {}
 }
 function segons(txt) {
   const p = (txt || '').trim().split(':').map(Number);
@@ -144,12 +163,12 @@ function gestionaAnunci(player, video) {
     if (!video.muted) video.muted = true;
     if (video.playbackRate !== vel) { try { video.playbackRate = vel; } catch (_) { video.playbackRate = 16; } }
     // Saltar al final de l'anunci: només si n'estem segurs (classe del reproductor)
-    if (cfg.saltaAlFinalAnunci && perClasse && isFinite(video.duration) && video.duration > 0 &&
+    if (cfg.saltaAlFinalAnunci && perClasse && isFinite(video.duration) && video.duration > 0 && video.duration <= 180 &&
         video.currentTime < video.duration - 0.3) {
       try { video.currentTime = video.duration - 0.1; } catch (_) {}
     }
     if (video.paused) video.play().catch(() => {});
-    const boto = primer(cfg.botonsOmetre, player);
+    const boto = primer(cfg.botonsOmetre, player) || primer(cfg.botonsOmetre, document);
     if (boto) clicaFort(boto);
     return true;
   }
