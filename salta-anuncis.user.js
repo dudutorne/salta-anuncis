@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         Salta anuncis (YouTube)
 // @namespace    https://github.com/dudutorne/salta-anuncis
-// @version      3.1.0
+// @version      3.1.1
 // @description  Salta els anuncis de YouTube i les promocions dins dels vídeos (SponsorBlock i capítols).
 // @match        *://*.youtube.com/*
 // @run-at       document-idle
 // @noframes
-// @grant        none
+// @grant        GM_xmlhttpRequest
+// @connect      sponsor.ajay.app
 // @updateURL    https://raw.githubusercontent.com/dudutorne/salta-anuncis/main/salta-anuncis.user.js
 // @downloadURL  https://raw.githubusercontent.com/dudutorne/salta-anuncis/main/salta-anuncis.user.js
 // ==/UserScript==
@@ -148,47 +149,6 @@ function avis(player, text, desfes) {
 }
 
 // ---------- 1) anuncis ----------
-// YouTube no fa cas dels clics fets per un script al botó «Omet». En canvi, el reproductor té una funció
-// interna (onAdUxClicked) que fa el mateix que el clic, però cal saber l'identificador de l'anunci (layoutId).
-// Els recollim de les dades que YouTube es baixa i, quan surt «Omet», els provem tots: només reacciona el bo.
-const idsAnunci = new Set();
-function recullIds(text) {
-  if (!text || text.indexOf('layoutId') < 0) return;
-  const re = /"layoutId"\s*:\s*"([^"]{4,200})"/g; let m;
-  while ((m = re.exec(text))) { idsAnunci.delete(m[1]); idsAnunci.add(m[1]); }
-  while (idsAnunci.size > 150) idsAnunci.delete(idsAnunci.values().next().value);
-}
-const esDadesYT = u => /\/youtubei\/v1\/|get_midroll|\/api\/stats\/ads/.test(String(u || ''));
-try {
-  const fetchOrig = window.fetch;
-  window.fetch = function (rec) {
-    const p = fetchOrig.apply(this, arguments);
-    try {
-      const url = typeof rec === 'string' ? rec : rec && rec.url;
-      if (esDadesYT(url)) p.then(r => r.clone().text().then(recullIds)).catch(() => {});
-    } catch (_) {}
-    return p;
-  };
-} catch (_) {}
-try {
-  const openOrig = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (m, url) {
-    try { if (esDadesYT(url)) this.addEventListener('load', () => { try { if (this.responseType === '' || this.responseType === 'text') recullIds(this.responseText); } catch (_) {} }); } catch (_) {}
-    return openOrig.apply(this, arguments);
-  };
-} catch (_) {}
-let darrerRepas = 0;
-function repassaDadesPlayer(player) {
-  if (Date.now() - darrerRepas < 1000) return;
-  darrerRepas = Date.now();
-  try { recullIds(JSON.stringify(player.getPlayerResponse && player.getPlayerResponse())); } catch (_) {}
-  try { if (window.ytInitialPlayerResponse) recullIds(JSON.stringify(window.ytInitialPlayerResponse)); } catch (_) {}
-}
-function ometInternament(player) {
-  if (typeof player.onAdUxClicked !== 'function') return;
-  repassaDadesPlayer(player);
-  for (const id of [...idsAnunci].reverse()) { try { player.onAdUxClicked('skip-button', id); } catch (_) {} }
-}
 const estatAnunci = new WeakMap(); // video -> { rate, muted, src, salt, play, clic }
 
 function gestionaAnunci(player, video) {
@@ -215,8 +175,7 @@ function gestionaAnunci(player, video) {
     }
     if (video.paused && !e.play) { e.play = true; video.play().catch(() => {}); }
     const boto = primer(cfg.botonsOmetre, player) || primer(cfg.botonsOmetre, document);
-    if (boto && Date.now() - (e.clic || 0) > 500) { e.clic = Date.now(); ometInternament(player); clicaFort(boto); }
-    else if (e.clic === 0) repassaDadesPlayer(player);
+    if (boto && Date.now() - (e.clic || 0) > 500) { e.clic = Date.now(); clicaFort(boto); }
     return true;
   }
   const guardat = estatAnunci.get(video);
@@ -246,11 +205,11 @@ async function carregaSponsorBlock(id) {
     const hex = [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
     const cats = encodeURIComponent(JSON.stringify(cfg.categoriesSponsorBlock || ['sponsor']));
     const url = `https://sponsor.ajay.app/api/skipSegments/${hex.slice(0, 4)}?categories=${cats}`;
-    const ctl = new AbortController();
-    const temps = setTimeout(() => ctl.abort(), 8000);
-    let dades = [];
-    try { const r = await fetch(url, { signal: ctl.signal, credentials: 'omit' }); if (r.ok) dades = await r.json(); } catch (_) {}
-    clearTimeout(temps);
+    const dades = await new Promise((ok, ko) => GM_xmlhttpRequest({
+      method: 'GET', url, timeout: 8000,
+      onload: r => { try { ok(r.status === 200 ? JSON.parse(r.responseText) : []); } catch (e) { ok([]); } },
+      onerror: () => ok([]), ontimeout: () => ok([])
+    }));
     const meu = (dades || []).find(v => v.videoID === id);
     if (id !== videoActual || !meu) return;
     segmentsSB = meu.segments
