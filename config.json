@@ -1,6 +1,7 @@
 {
-  "versio": 1,
+  "versio": 2,
   "velocitat": 16,
+  "saltaAlFinalAnunci": true,
   "classesAnunciPlayer": ["ad-showing", "ad-interrupting"],
   "indicadorsAnunci": [
     ".ytp-ad-player-overlay",
@@ -14,9 +15,23 @@
     ".ytp-skip-ad-button",
     ".ytp-ad-skip-button",
     ".ytp-ad-skip-button-modern",
-    "button[id^='skip-button']"
+    ".ytp-ad-skip-button-container button",
+    "button[id^='skip-button']",
+    "button[class*='skip-ad']",
+    "button[class*='ad-skip']"
   ],
-  "botonsTancarBanner": [
-    ".ytp-ad-overlay-close-button"
-  ]
+  "botonsTancarBanner": [".ytp-ad-overlay-close-button"],
+
+  "saltaPromocions": true,
+  "sponsorBlock": true,
+  "categoriesSponsorBlock": ["sponsor", "selfpromo"],
+  "paraulesCapitolPromocio": [
+    "sponsor", "patrocin", "publicitat", "publicidad", "publi ",
+    "anunci", "promocio", "promocion", "promo", "advert", "ad read"
+  ],
+  "selectorItemsCapitols": "ytd-macro-markers-list-item-renderer",
+  "selectorTitolItemCapitol": "h4",
+  "selectorTempsItemCapitol": "#time",
+  "selectorBarraCapitols": ".ytp-chapters-container .ytp-chapter-hover-container",
+  "selectorTitolCapitolActual": ".ytp-chapter-title-content"
 }
