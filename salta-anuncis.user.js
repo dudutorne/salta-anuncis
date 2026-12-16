@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Salta anuncis (YouTube)
 // @namespace    https://github.com/dudutorne/salta-anuncis
-// @version      3.0.2
+// @version      3.0.3
 // @description  Salta els anuncis de YouTube i les promocions dins dels vídeos (SponsorBlock i capítols).
 // @match        *://*.youtube.com/*
 // @run-at       document-idle
@@ -149,7 +149,7 @@ function avis(player, text, desfes) {
 }
 
 // ---------- 1) anuncis ----------
-const estatAnunci = new WeakMap(); // video -> { rate, muted, src, saltat, play, clic }
+const estatAnunci = new WeakMap(); // video -> { rate, muted, src, salt, play, clic }
 
 function gestionaAnunci(player, video) {
   const perClasse = (cfg.classesAnunciPlayer || []).some(c => player.classList.contains(c));
@@ -163,18 +163,19 @@ function gestionaAnunci(player, video) {
       estatAnunci.set(video, e);
     }
     // cada anunci nou (també quan n'hi ha dos seguits) es tracta una sola vegada
-    if (e.src !== video.currentSrc) { e.src = video.currentSrc; e.saltat = false; e.play = false; }
+    if (e.src !== video.currentSrc) { e.src = video.currentSrc; e.salt = 0; e.play = false; e.clic = 0; }
     if (!video.muted) video.muted = true;
     if (video.playbackRate !== vel) { try { video.playbackRate = vel; } catch (_) { video.playbackRate = 16; } }
-    // saltar al final de l'anunci: UNA sola vegada per anunci, i només si n'estem segurs
-    if (cfg.saltaAlFinalAnunci && perClasse && !e.saltat && video.readyState >= 1 &&
+    // saltar al final de l'anunci: com a molt un cop per segon (no cada 0,2 s, que fa encallar el vídeo
+    // quan comença) i només mentre és el mateix anunci i n'estem segurs
+    if (cfg.saltaAlFinalAnunci && perClasse && video.readyState >= 1 && Date.now() - (e.salt || 0) > 1000 &&
         isFinite(video.duration) && video.duration > 0 && video.duration <= 180 && video.currentTime < video.duration - 0.5) {
-      e.saltat = true;
+      e.salt = Date.now();
       try { video.currentTime = video.duration - 0.1; } catch (_) {}
     }
     if (video.paused && !e.play) { e.play = true; video.play().catch(() => {}); }
     const boto = primer(cfg.botonsOmetre, player) || primer(cfg.botonsOmetre, document);
-    if (boto && Date.now() - (e.clic || 0) > 800) { e.clic = Date.now(); clicaFort(boto); }
+    if (boto && Date.now() - (e.clic || 0) > 500) { e.clic = Date.now(); clicaFort(boto); }
     return true;
   }
   const guardat = estatAnunci.get(video);
