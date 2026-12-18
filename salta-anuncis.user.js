@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Salta anuncis (YouTube)
 // @namespace    https://github.com/dudutorne/salta-anuncis
-// @version      3.1.2
+// @version      3.1.3
 // @description  Salta els anuncis de YouTube i les promocions dins dels vídeos (SponsorBlock i capítols).
 // @match        *://*.youtube.com/*
 // @run-at       document-idle
@@ -163,18 +163,24 @@ function gestionaAnunci(player, video) {
       estatAnunci.set(video, e);
     }
     // cada anunci nou (també quan n'hi ha dos seguits) es tracta una sola vegada
-    if (e.src !== video.currentSrc) { e.src = video.currentSrc; e.saltat = false; e.play = false; }
+    if (e.src !== video.currentSrc) { e.src = video.currentSrc; e.saltat = false; e.play = false; e.inici = Date.now(); e.ometible = false; }
     if (!video.muted) video.muted = true;
+    // si surt el botó «Omet», l'anunci s'espera (en silenci i a velocitat normal) que el cliquis tu:
+    // així el vídeo comença a l'instant, sense la pantalla negra de quan l'anunci s'acaba sol
+    const boto = primer(cfg.botonsOmetre, player) || primer(cfg.botonsOmetre, document);
+    if (boto) e.ometible = true;
+    if (e.ometible) {
+      if (video.playbackRate !== 1) video.playbackRate = 1;
+      return true;
+    }
     if (video.playbackRate !== vel) { try { video.playbackRate = vel; } catch (_) { video.playbackRate = 16; } }
-    // saltar al final de l'anunci: UNA sola vegada per anunci, i només si n'estem segurs
-    if (cfg.saltaAlFinalAnunci && perClasse && !e.saltat && video.readyState >= 1 &&
+    // anunci sense «Omet»: després d'1,5 s sense que surti el botó, saltem al final (una sola vegada)
+    if (cfg.saltaAlFinalAnunci && perClasse && !e.saltat && Date.now() - (e.inici || 0) > 1500 && video.readyState >= 1 &&
         isFinite(video.duration) && video.duration > 0 && video.duration <= 180 && video.currentTime < video.duration - 0.5) {
       e.saltat = true;
       try { video.currentTime = video.duration - 0.1; } catch (_) {}
     }
     if (video.paused && !e.play) { e.play = true; video.play().catch(() => {}); }
-    const boto = primer(cfg.botonsOmetre, player) || primer(cfg.botonsOmetre, document);
-    if (boto && Date.now() - (e.clic || 0) > 800) { e.clic = Date.now(); clicaFort(boto); }
     return true;
   }
   const guardat = estatAnunci.get(video);
